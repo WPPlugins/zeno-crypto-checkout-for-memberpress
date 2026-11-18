@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Zeno Crypto Checkout for MemberPress
  * Description: Accept Crypto Payments in USDT and USDC across Ethereum, BNB Chain, Arbitrum, Base, Polygon, Solana
- * Version: 1.0.3
+ * Version: 1.0.4
  * Author: Zeno Bank
  * Requires at least: 6.0
  * Requires PHP: 7.4
@@ -13,7 +13,7 @@
 
 defined('ABSPATH') || exit;
 
-define('ZNCCMP_VERSION', '1.0.3');
+define('ZNCCMP_VERSION', '1.0.4');
 define('ZNCCMP_API_ENDPOINT', 'https://api.zenobank.io');
 define('ZNCCMP_PLUGIN_FILE', __FILE__);
 define('ZNCCMP_PLUGIN_DIR', plugin_dir_path(__FILE__));

@@ -162,12 +162,8 @@ class ZNCCMP_Webhook
                     'x-api-key'                  => $api_key,
                     'Content-Type'               => 'application/json',
                     'Accept'                     => 'application/json',
-                    'X-Client-Type'              => 'plugin',
-                    'X-Client-Name'              => 'zeno-memberpress',
-                    'X-Client-Version'           => ZNCCMP_VERSION,
-                    'X-Client-Platform'          => 'memberpress',
-                    'X-Client-Platform-Version'  => defined('MEPR_VERSION') ? MEPR_VERSION : 'unknown',
                 ],
+                'user-agent' => $gateway->get_user_agent(),
                 'body'    => wp_json_encode($payload),
                 'timeout' => 25,
             ]

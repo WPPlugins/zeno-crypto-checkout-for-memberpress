@@ -287,12 +287,8 @@ class MeprZenoGateway extends MeprBaseRealGateway
                     'x-api-key'                  => $api_key,
                     'Content-Type'               => 'application/json',
                     'Accept'                     => 'application/json',
-                    'X-Client-Type'              => 'plugin',
-                    'X-Client-Name'              => 'zeno-memberpress',
-                    'X-Client-Version'           => ZNCCMP_VERSION,
-                    'X-Client-Platform'          => 'memberpress',
-                    'X-Client-Platform-Version'  => MEPR_VERSION,
                 ],
+                'user-agent' => $this->get_user_agent(),
                 'body'    => wp_json_encode($payload),
                 'timeout' => 25,
             ]
@@ -465,9 +461,29 @@ class MeprZenoGateway extends MeprBaseRealGateway
         return false;
     }
 
+    /**
+     * e.g. zeno-memberpress/1.0.0 (WordPress/7.1; MemberPress/1.0.0; PHP/8.3.0; +https://shop.example)
+     */
+    public function get_user_agent(): string
+    {
+        return sprintf(
+            'zeno-memberpress/%s (WordPress/%s; MemberPress/%s; PHP/%s; +%s)',
+            ZNCCMP_VERSION,
+            get_bloginfo('version'),
+            defined('MEPR_VERSION') ? MEPR_VERSION : 'unknown',
+            PHP_VERSION,
+            home_url()
+        );
+    }
+
     public function generate_verification_token($txn_id): string
     {
         $secret = get_option('znccmp_secret', '');
+        // Network activation only runs the activation hook on the main site
+        if (empty($secret)) {
+            $secret = wp_generate_password(32, false, false);
+            update_option('znccmp_secret', $secret);
+        }
         return hash_hmac('sha256', (string) $txn_id, $secret);
     }
 
