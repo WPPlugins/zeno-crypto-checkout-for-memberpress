@@ -1,4 +1,7 @@
 == Changelog ==
+= 1.0.6 =
+* Smaller download: the plugin no longer includes the images of its WordPress.org page
+
 = 1.0.5 =
 * New: extra checks before a transaction is marked as paid. Payments are confirmed with Zeno Bank and matched against the transaction total
 * Improved handling of webhooks that arrive at the same time or late

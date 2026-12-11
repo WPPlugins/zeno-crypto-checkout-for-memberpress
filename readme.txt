@@ -4,7 +4,7 @@ Tags: crypto, memberpress, cryptocurrency, usdt, binance pay
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.5
+Stable tag: 1.0.6
 License: GPLv2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -144,6 +144,9 @@ Support is available 24/7 at [zenobank.io/support](https://zenobank.io/support).
 
 == Changelog ==
 
+= 1.0.6 =
+* Smaller download: the plugin no longer includes the images of its WordPress.org page
+
 = 1.0.5 =
 * New: extra checks before a transaction is marked as paid. Payments are confirmed with Zeno Bank and matched against the transaction total
 * Improved handling of webhooks that arrive at the same time or late
@@ -157,8 +160,5 @@ Support is available 24/7 at [zenobank.io/support](https://zenobank.io/support).
 * Fixed payments not being confirmed on multisite subsites after network activation
 * Tested up to WordPress 7.1
 * The plugin now identifies itself with a standard User-Agent header
-
-= 1.0.3 =
-* Declared compatibility with WordPress 7.0
 
 [Full changelog](https://plugins.trac.wordpress.org/browser/zeno-crypto-checkout-for-memberpress/trunk/changelog.txt)

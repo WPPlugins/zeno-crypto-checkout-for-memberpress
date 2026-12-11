@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Crypto Payment Gateway for MemberPress – Zeno Bank
  * Description: Accept USDT, USDC, Bitcoin and Binance Pay on MemberPress with a 0.1% fee.
- * Version: 1.0.5
+ * Version: 1.0.6
  * Author: Zeno Bank
  * Requires at least: 6.0
  * Requires PHP: 7.4
@@ -13,7 +13,7 @@
 
 defined('ABSPATH') || exit;
 
-define('ZNCCMP_VERSION', '1.0.5');
+define('ZNCCMP_VERSION', '1.0.6');
 define('ZNCCMP_API_ENDPOINT', 'https://api.zenobank.io');
 define('ZNCCMP_DASHBOARD_URL', 'https://dashboard.zenobank.io/');
 define('ZNCCMP_PLUGIN_FILE', __FILE__);
