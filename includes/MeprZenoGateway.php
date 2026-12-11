@@ -4,6 +4,9 @@ defined('ABSPATH') || exit;
 
 class MeprZenoGateway extends MeprBaseRealGateway
 {
+    const CHECKOUT_IDS_META_KEY = '_znccmp_checkout_ids';
+    const CHECKOUT_URL_META_KEY = '_znccmp_payment_url';
+
     public $name;
     public $key;
     public $icon;
@@ -23,7 +26,7 @@ class MeprZenoGateway extends MeprBaseRealGateway
         $this->key  = 'zeno';
         $this->desc = __('Pay with USDT, USDC, or Binance Pay.', 'zeno-crypto-checkout-for-memberpress');
         $this->has_spc_form = true;
-        $this->capabilities = ['process-payments'];
+        $this->capabilities = array('process-payments');
         $this->set_defaults();
     }
 
@@ -41,11 +44,11 @@ class MeprZenoGateway extends MeprBaseRealGateway
     protected function set_defaults(): void
     {
         if (! isset($this->settings)) {
-            $this->settings = [];
+            $this->settings = array();
         }
 
         $this->settings = (object) array_merge(
-            [
+            array(
                 'id'        => $this->generate_id(),
                 'gateway'   => __CLASS__,
                 'label'     => __('Crypto', 'zeno-crypto-checkout-for-memberpress'),
@@ -55,10 +58,9 @@ class MeprZenoGateway extends MeprBaseRealGateway
                 'use_desc'       => true,
                 'icon'           => ZNCCMP_PLUGIN_URL . 'assets/checkout-logo.png',
                 'api_key'        => '',
-                'test_mode'      => false,
                 'logo_mode'      => 'default',
                 'custom_logo_url' => '',
-            ],
+            ),
             (array) $this->settings
         );
 
@@ -100,20 +102,19 @@ class MeprZenoGateway extends MeprBaseRealGateway
     {
         $mepr_options    = MeprOptions::fetch();
         $api_key         = $this->settings->api_key ?? '';
-        $test_mode       = $this->settings->test_mode ?? false;
         $logo_mode       = $this->settings->logo_mode ?? 'default';
         $custom_logo_url = $this->settings->custom_logo_url ?? '';
         $int_str         = $mepr_options->integrations_str;
         $id              = esc_attr($this->id);
 
-        $logo_options = [
-            'default'  => ['label' => __('Default', 'zeno-crypto-checkout-for-memberpress'),     'url' => ZNCCMP_PLUGIN_URL . 'assets/checkout-logo.png'],
-            'default2' => ['label' => __('Crypto', 'zeno-crypto-checkout-for-memberpress'),      'url' => ZNCCMP_PLUGIN_URL . 'assets/checkout-logo-2.png'],
-            'default3' => ['label' => __('Stablecoins', 'zeno-crypto-checkout-for-memberpress'), 'url' => ZNCCMP_PLUGIN_URL . 'assets/checkout-logo-3.png'],
-            'default4' => ['label' => __('Binance Pay', 'zeno-crypto-checkout-for-memberpress'), 'url' => ZNCCMP_PLUGIN_URL . 'assets/checkout-logo-4.png'],
-            'none'     => ['label' => __('No logo', 'zeno-crypto-checkout-for-memberpress'),     'url' => ''],
-            'custom'   => ['label' => __('Custom', 'zeno-crypto-checkout-for-memberpress'),      'url' => ''],
-        ];
+        $logo_options = array(
+            'default'  => array('label' => __('Default', 'zeno-crypto-checkout-for-memberpress'),     'url' => ZNCCMP_PLUGIN_URL . 'assets/checkout-logo.png'),
+            'default2' => array('label' => __('Crypto', 'zeno-crypto-checkout-for-memberpress'),      'url' => ZNCCMP_PLUGIN_URL . 'assets/checkout-logo-2.png'),
+            'default3' => array('label' => __('Stablecoins', 'zeno-crypto-checkout-for-memberpress'), 'url' => ZNCCMP_PLUGIN_URL . 'assets/checkout-logo-3.png'),
+            'default4' => array('label' => __('Binance Pay', 'zeno-crypto-checkout-for-memberpress'), 'url' => ZNCCMP_PLUGIN_URL . 'assets/checkout-logo-4.png'),
+            'none'     => array('label' => __('No logo', 'zeno-crypto-checkout-for-memberpress'),     'url' => ''),
+            'custom'   => array('label' => __('Custom', 'zeno-crypto-checkout-for-memberpress'),      'url' => ''),
+        );
         ?>
         <table>
             <tr>
@@ -157,18 +158,6 @@ class MeprZenoGateway extends MeprBaseRealGateway
                     </div>
                     <div class="znccmp-advanced-body" id="znccmp-advanced-body-<?php echo esc_attr($id); ?>" style="display: none;">
                         <table style="margin-top: 8px;">
-                            <tr>
-                                <td><?php esc_html_e('Test Mode:', 'zeno-crypto-checkout-for-memberpress'); ?></td>
-                                <td>
-                                    <input type="checkbox"
-                                        name="<?php echo esc_attr($int_str); ?>[<?php echo esc_attr($id); ?>][test_mode]"
-                                        value="1"
-                                        <?php checked($test_mode); ?> />
-                                    <span class="description">
-                                        <?php esc_html_e('When enabled, the gateway is only visible to admins.', 'zeno-crypto-checkout-for-memberpress'); ?>
-                                    </span>
-                                </td>
-                            </tr>
                             <tr>
                                 <td><?php esc_html_e('Checkout Logo:', 'zeno-crypto-checkout-for-memberpress'); ?></td>
                                 <td>
@@ -242,61 +231,49 @@ class MeprZenoGateway extends MeprBaseRealGateway
             return;
         }
 
-        // Test mode: block non-admins.
-        if ($this->is_test_mode() && ! current_user_can('manage_options')) {
+        $checkout_url = $this->create_checkout($txn);
+
+        if (is_wp_error($checkout_url)) {
             MeprUtils::wp_redirect($txn->checkout_url());
             return;
+        }
+
+        $this->allow_redirect_to_checkout();
+        MeprUtils::wp_redirect($checkout_url);
+    }
+
+    /**
+     * Creates the Zeno checkout for the transaction and remembers it, so the webhook only trusts checkouts made here.
+     *
+     * @return string|WP_Error The checkout URL, or the error to show the customer.
+     */
+    public function create_checkout($txn)
+    {
+        if ($this->is_paused()) {
+            return new WP_Error('znccmp_paused', __('This payment method is not available yet.', 'zeno-crypto-checkout-for-memberpress'));
         }
 
         $api_key = trim($this->settings->api_key ?? '');
         if (empty($api_key)) {
-            MeprUtils::wp_redirect($txn->checkout_url());
-            return;
+            return new WP_Error('znccmp_not_configured', __('Payment gateway is not configured.', 'zeno-crypto-checkout-for-memberpress'));
         }
-
-        $mepr_options       = MeprOptions::fetch();
-        $product            = $txn->product();
-        $verification_token = $this->generate_verification_token($txn->id);
-
-        $query_params = [
-            'membership'    => sanitize_title($product->post_title),
-            'trans_num'     => $txn->trans_num,
-            'membership_id' => $product->ID,
-        ];
-
-        if ($txn->subscription_id) {
-            $query_params['subscr_id'] = $txn->subscription_id;
-        }
-
-        $success_url = $mepr_options->thankyou_page_url(build_query($query_params));
-        $webhook_url = rest_url('znccmp/v1/webhook');
-
-        $payload = [
-            'priceAmount'        => (string) (float) $txn->total,
-            'priceCurrency'      => $mepr_options->currency_code,
-            'orderId'            => (string) $txn->id,
-            'successRedirectUrl' => $success_url,
-            'verificationToken'  => $verification_token,
-            'webhookUrl'         => $webhook_url,
-        ];
 
         $response = wp_remote_post(
-            trailingslashit(ZNCCMP_API_ENDPOINT) . 'api/v1/checkouts',
-            [
-                'headers' => [
-                    'x-api-key'                  => $api_key,
-                    'Content-Type'               => 'application/json',
-                    'Accept'                     => 'application/json',
-                ],
+            trailingslashit(ZNCCMP_API_ENDPOINT) . 'v1/checkouts',
+            array(
+                'headers' => array(
+                    'x-api-key'    => $api_key,
+                    'Content-Type' => 'application/json',
+                    'Accept'       => 'application/json',
+                ),
                 'user-agent' => $this->get_user_agent(),
-                'body'    => wp_json_encode($payload),
-                'timeout' => 25,
-            ]
+                'body'       => wp_json_encode($this->build_checkout_payload($txn)),
+                'timeout'    => 25,
+            )
         );
 
         if (is_wp_error($response)) {
-            MeprUtils::wp_redirect($txn->checkout_url());
-            return;
+            return new WP_Error('znccmp_api_unreachable', __('Error connecting with the payment gateway.', 'zeno-crypto-checkout-for-memberpress'));
         }
 
         $status_code = (int) wp_remote_retrieve_response_code($response);
@@ -304,34 +281,122 @@ class MeprZenoGateway extends MeprBaseRealGateway
 
         if ($status_code < 200 || $status_code >= 300) {
             $api_message = $body['message'] ?? $body['error'] ?? '';
-            if ($api_message) {
-                $_SESSION['znccmp_error'] = sprintf(
+            return new WP_Error('znccmp_api_error', $api_message
+                ? sprintf(
                     /* translators: 1: HTTP status code, 2: error message from API */
                     __('Payment gateway error (%1$d): %2$s', 'zeno-crypto-checkout-for-memberpress'),
                     $status_code,
                     $api_message
-                );
-            }
-            MeprUtils::wp_redirect($txn->checkout_url());
-            return;
+                )
+                : sprintf(
+                    /* translators: %d: HTTP status code */
+                    __('Payment gateway error (%d). Please try again or contact support.', 'zeno-crypto-checkout-for-memberpress'),
+                    $status_code
+                ));
         }
 
-        $checkout_url = isset($body['checkoutUrl']) ? (string) $body['checkoutUrl'] : '';
+        $checkout_id  = sanitize_text_field((string) ($body['id'] ?? ''));
+        $checkout_url = esc_url_raw((string) ($body['checkoutUrl'] ?? ''));
 
         if (empty($checkout_url)) {
-            MeprUtils::wp_redirect($txn->checkout_url());
-            return;
+            return new WP_Error('znccmp_no_checkout_url', __('The payment URL could not be generated.', 'zeno-crypto-checkout-for-memberpress'));
         }
 
-        update_post_meta($txn->id, '_znccmp_payment_url', esc_url_raw($checkout_url));
+        $txn->update_meta(self::CHECKOUT_IDS_META_KEY, array_merge($this->get_txn_checkout_ids($txn), array($checkout_id)));
+        $txn->update_meta(self::CHECKOUT_URL_META_KEY, $checkout_url);
 
-        // Allow redirect to Zeno hosted checkout.
+        return $checkout_url;
+    }
+
+    private function build_checkout_payload($txn): array
+    {
+        $mepr_options = MeprOptions::fetch();
+        $product      = $txn->product();
+
+        $query_params = array(
+            'membership'    => sanitize_title($product->post_title),
+            'trans_num'     => $txn->trans_num,
+            'membership_id' => $product->ID,
+        );
+
+        if ($txn->subscription_id) {
+            $query_params['subscr_id'] = $txn->subscription_id;
+        }
+
+        return array(
+            'priceAmount'        => (string) (float) $txn->total,
+            'priceCurrency'      => $mepr_options->currency_code,
+            'orderId'            => (string) $txn->id,
+            'successRedirectUrl' => $mepr_options->thankyou_page_url(build_query($query_params)),
+            'verificationToken'  => $this->generate_verification_token($txn->id),
+            'webhookUrl'         => rest_url('znccmp/v1/webhook'),
+        );
+    }
+
+    /**
+     * Checkouts created for the transaction, oldest first. Empty for transactions created before 1.0.5.
+     */
+    public function get_txn_checkout_ids($txn): array
+    {
+        return array_values(array_filter((array) $txn->get_meta(self::CHECKOUT_IDS_META_KEY, true)));
+    }
+
+    // The paid checkout, or the latest one while the transaction waits for payment.
+    public function get_dashboard_checkout_id($txn): string
+    {
+        $checkout_ids = $this->get_txn_checkout_ids($txn);
+
+        return in_array($txn->trans_num, $checkout_ids, true) ? $txn->trans_num : (string) end($checkout_ids);
+    }
+
+    public function get_dashboard_url(string $checkout_id): string
+    {
+        return ZNCCMP_DASHBOARD_URL . '?checkoutId=' . rawurlencode($checkout_id);
+    }
+
+    /**
+     * Reads the checkout from Zeno, so the webhook never trusts the status or amount sent in its body.
+     *
+     * @return array|null|WP_Error The checkout, null when Zeno doesn't know it, or WP_Error when the API is unavailable.
+     */
+    public function fetch_checkout(string $checkout_id)
+    {
+        if (! preg_match('/^[A-Za-z0-9_-]{1,64}$/', $checkout_id)) {
+            return null;
+        }
+
+        $response = wp_remote_get(
+            trailingslashit(ZNCCMP_API_ENDPOINT) . 'v1/public/checkouts/' . $checkout_id,
+            array(
+                'headers'    => array('Accept' => 'application/json'),
+                'user-agent' => $this->get_user_agent(),
+                'timeout'    => 15,
+            )
+        );
+
+        if (is_wp_error($response)) {
+            return $response;
+        }
+
+        $status_code = (int) wp_remote_retrieve_response_code($response);
+        if (404 === $status_code) {
+            return null;
+        }
+
+        $checkout = json_decode(wp_remote_retrieve_body($response), true);
+        if (200 !== $status_code || ! is_array($checkout)) {
+            return new WP_Error('znccmp_checkout_unavailable', 'Zeno API answered HTTP ' . $status_code);
+        }
+
+        return $checkout;
+    }
+
+    public function allow_redirect_to_checkout(): void
+    {
         add_filter('allowed_redirect_hosts', function ($hosts) {
             $hosts[] = 'pay.zenobank.io';
             return $hosts;
         });
-
-        MeprUtils::wp_redirect($checkout_url);
     }
 
     public function display_payment_form($amount, $user, $productId, $transactionId): void
@@ -345,7 +410,7 @@ class MeprZenoGateway extends MeprBaseRealGateway
 
     // ─── Subscription Renewal ───
 
-    public function display_update_account_form($subscription_id, $errors = [], $message = ""): void
+    public function display_update_account_form($subscription_id, $errors = array(), $message = ""): void
     {
         $sub = new MeprSubscription($subscription_id);
         $usr = $sub->user();
@@ -353,14 +418,20 @@ class MeprZenoGateway extends MeprBaseRealGateway
 
         // Check for existing pending transaction.
         $mepr_db   = new MeprDb();
-        $existsTxn = $mepr_db->get_one_record($mepr_db->transactions, [
+        $existsTxn = $mepr_db->get_one_record($mepr_db->transactions, array(
             'user_id'    => $usr->ID,
             'product_id' => $prd->ID,
-            'status'     => MeprTransaction::$pending_str,
-        ]);
+            'status'          => MeprTransaction::$pending_str,
+            'subscription_id' => $sub->id,
+        ));
 
         if ($existsTxn) {
             $pending_txn = new MeprTransaction($existsTxn->id);
+
+            // Renewals created before 1.0.5 may carry a wrong lifetime expiry.
+            $pending_txn->expires_at = $this->get_renewal_expires_at($sub, $pending_txn->created_at);
+            $pending_txn->store();
+
             $this->render_renew_button($pending_txn);
             return;
         }
@@ -383,30 +454,57 @@ class MeprZenoGateway extends MeprBaseRealGateway
             $txn->created_at = MeprUtils::ts_to_mysql_date(time());
         }
 
-        if ('lifetime' != $sub->limit_cycles_action) {
-            $expires_at = $sub->get_expires_at(strtotime($txn->created_at));
-
-            switch ($sub->limit_cycles_expires_type) {
-                case 'days':
-                    $expires_at += MeprUtils::days($sub->limit_cycles_expires_after);
-                    break;
-                case 'weeks':
-                    $expires_at += MeprUtils::weeks($sub->limit_cycles_expires_after);
-                    break;
-                case 'months':
-                    $expires_at += MeprUtils::months($sub->limit_cycles_expires_after, strtotime($txn->created_at));
-                    break;
-                case 'years':
-                    $expires_at += MeprUtils::years($sub->limit_cycles_expires_after, strtotime($txn->created_at));
-            }
-            $txn->expires_at = MeprUtils::ts_to_mysql_date($expires_at);
-        } else {
-            $txn->expires_at = MeprUtils::db_lifetime();
-        }
+        $txn->expires_at = $this->get_renewal_expires_at($sub, $txn->created_at);
 
         $txn->store();
 
         $this->render_renew_button($txn);
+    }
+
+    // Mirrors MemberPress core: the "access after last payment" action only applies once the payment limit is reached.
+    private function get_renewal_expires_at($sub, string $created_at): string
+    {
+        $created_at_ts = strtotime($created_at);
+
+        if (! $this->is_last_limited_payment($sub)) {
+            return MeprUtils::ts_to_mysql_date($sub->get_expires_at($created_at_ts));
+        }
+
+        if ('lifetime' === $sub->limit_cycles_action) {
+            return MeprUtils::db_lifetime();
+        }
+
+        $expires_at = $sub->get_expires_at($created_at_ts);
+
+        if ('expires_after' === $sub->limit_cycles_action) {
+            $expires_at += $this->get_access_after_last_payment($sub, $created_at_ts);
+        }
+
+        return MeprUtils::ts_to_mysql_date($expires_at);
+    }
+
+    // The renewal being created is payment number txn_count + 1.
+    private function is_last_limited_payment($sub): bool
+    {
+        return (bool) $sub->limit_cycles && ((int) $sub->txn_count + 1) >= (int) $sub->limit_cycles_num;
+    }
+
+    private function get_access_after_last_payment($sub, int $created_at_ts): int
+    {
+        $amount = (int) $sub->limit_cycles_expires_after;
+
+        switch ($sub->limit_cycles_expires_type) {
+            case 'days':
+                return MeprUtils::days($amount);
+            case 'weeks':
+                return MeprUtils::weeks($amount);
+            case 'months':
+                return MeprUtils::months($amount, $created_at_ts);
+            case 'years':
+                return MeprUtils::years($amount, $created_at_ts);
+            default:
+                return 0;
+        }
     }
 
     private function render_renew_button($txn): void
@@ -415,21 +513,21 @@ class MeprZenoGateway extends MeprBaseRealGateway
         $product            = $txn->product();
         $amount             = MeprUtils::format_currency_us_float($txn->total);
 
-        $query_params = [
+        $query_params = array(
             'membership'    => sanitize_title($product->post_title),
             'trans_num'     => $txn->trans_num,
             'membership_id' => $product->ID,
-        ];
+        );
 
         if ($txn->subscription_id) {
             $query_params['subscr_id'] = $txn->subscription_id;
         }
 
-        $renew_url = add_query_arg([
+        $renew_url = add_query_arg(array(
             'action'  => 'znccmp_renew',
             'txn_id'  => $txn->id,
             '_wpnonce' => wp_create_nonce('znccmp_renew_' . $txn->id),
-        ], admin_url('admin-ajax.php'));
+        ), admin_url('admin-ajax.php'));
 
         ?>
         <div class="mp_wrapper mp_payment_form_wrapper">
@@ -451,7 +549,10 @@ class MeprZenoGateway extends MeprBaseRealGateway
 
     // ─── Helpers ───
 
-    public function is_test_mode(): bool
+    // Up to 1.0.4 "Test mode" kept the gateway for administrators. Test mode no longer exists, so a gateway that
+    // had it on stays paused, instead of suddenly taking payments from everyone, until its settings are saved again
+    // (the settings form no longer sends the field).
+    public function is_paused(): bool
     {
         return (bool) ($this->settings->test_mode ?? false);
     }
@@ -589,7 +690,7 @@ class MeprZenoGateway extends MeprBaseRealGateway
         return;
     }
 
-    public function validate_update_account_form($errors = []): void
+    public function validate_update_account_form($errors = array()): void
     {
         return;
     }

@@ -1,9 +1,9 @@
 <?php
 
 /**
- * Plugin Name: Zeno Crypto Checkout for MemberPress
- * Description: Accept Crypto Payments in USDT and USDC across Ethereum, BNB Chain, Arbitrum, Base, Polygon, Solana
- * Version: 1.0.4
+ * Plugin Name: Crypto Payment Gateway for MemberPress – Zeno Bank
+ * Description: Accept USDT, USDC, Bitcoin and Binance Pay on MemberPress with a 0.1% fee.
+ * Version: 1.0.5
  * Author: Zeno Bank
  * Requires at least: 6.0
  * Requires PHP: 7.4
@@ -13,8 +13,9 @@
 
 defined('ABSPATH') || exit;
 
-define('ZNCCMP_VERSION', '1.0.4');
+define('ZNCCMP_VERSION', '1.0.5');
 define('ZNCCMP_API_ENDPOINT', 'https://api.zenobank.io');
+define('ZNCCMP_DASHBOARD_URL', 'https://dashboard.zenobank.io/');
 define('ZNCCMP_PLUGIN_FILE', __FILE__);
 define('ZNCCMP_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('ZNCCMP_PLUGIN_URL', plugin_dir_url(__FILE__));
@@ -37,6 +38,14 @@ add_action(
         require_once ZNCCMP_PLUGIN_DIR . 'includes/class-znccmp-webhook.php';
 
         (new ZNCCMP_Webhook())->register();
+
+        if (is_admin()) {
+            require_once ZNCCMP_PLUGIN_DIR . 'includes/class-znccmp-test-mode-notice.php';
+            (new ZNCCMP_Test_Mode_Notice())->register();
+
+            require_once ZNCCMP_PLUGIN_DIR . 'includes/class-znccmp-dashboard-links.php';
+            (new ZNCCMP_Dashboard_Links())->register();
+        }
     },
     11
 );
@@ -88,14 +97,14 @@ add_action(
         wp_enqueue_style(
             'znccmp-admin-settings',
             ZNCCMP_PLUGIN_URL . 'assets/css/admin-settings.css',
-            [],
+            array(),
             ZNCCMP_VERSION
         );
 
         wp_enqueue_script(
             'znccmp-admin-settings',
             ZNCCMP_PLUGIN_URL . 'assets/js/admin-settings.js',
-            ['jquery'],
+            array('jquery'),
             ZNCCMP_VERSION,
             true
         );

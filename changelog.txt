@@ -1,0 +1,18 @@
+== Changelog ==
+= 1.0.5 =
+* New: extra checks before a transaction is marked as paid. Payments are confirmed with Zeno Bank and matched against the transaction total
+* Improved handling of webhooks that arrive at the same time or late
+* Improved renewals for plans with a limited number of payments
+* Improved the custom logo preview in the settings
+* Paid transactions now use the Zeno checkout ID as the transaction number, with a link to the checkout in the Zeno Bank dashboard
+* Test Mode has been retired. Sites that had it on see a notice and the gateway is paused until its settings are saved again
+* Tested up to WordPress 7.2
+
+= 1.0.4 =
+* Fixed payments not being confirmed on multisite subsites after network activation
+* Tested up to WordPress 7.1
+* The plugin now identifies itself with a standard User-Agent header
+
+= 1.0.3 =
+* Declared compatibility with WordPress 7.0
+
